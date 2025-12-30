@@ -1,0 +1,947 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Seat Map Builder + Selector (Mockup)</title>
+  <style>
+    :root { --border:#ddd; --bg:#f7f7f7; --text:#111; --muted:#666; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; color: var(--text); }
+    header { padding: 14px 16px; border-bottom: 1px solid var(--border); display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    header h1 { font-size: 16px; margin:0; }
+    header .pill { font-size: 12px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; background: white; color: var(--muted); }
+    main { display:grid; grid-template-columns: 1.2fr 0.8fr; gap: 12px; padding: 12px; }
+    @media (max-width: 980px){ main { grid-template-columns: 1fr; } }
+
+    .card { background: white; border: 1px solid var(--border); border-radius: 12px; overflow:hidden; }
+    .card .hd { padding: 10px 12px; background: var(--bg); border-bottom: 1px solid var(--border); font-weight: 600; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;}
+    .card .bd { padding: 12px; }
+
+    .row { display:flex; gap: 10px; flex-wrap:wrap; align-items:center; }
+    .row > * { flex: 0 0 auto; }
+    .row .grow { flex: 1 1 auto; }
+
+    button, select, input[type="number"], input[type="text"]{
+      font: inherit;
+      padding: 7px 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: white;
+    }
+    button { cursor:pointer; }
+    button.primary { background: #111; color: white; border-color:#111; }
+    button.danger { background: #b00020; color: white; border-color:#b00020; }
+    button:disabled { opacity: .5; cursor:not-allowed; }
+
+    .hint { font-size: 12px; color: var(--muted); line-height: 1.35; }
+    .split { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+    @media (max-width: 680px){ .split { grid-template-columns: 1fr; } }
+
+    /* Stage */
+    .stage-wrap { display:flex; gap:12px; flex-wrap:wrap; }
+    .stage {
+      position: relative;
+      display:inline-block;
+      border:1px dashed var(--border);
+      border-radius: 12px;
+      overflow:hidden;
+      background: #fff;
+      max-width: 100%;
+    }
+    .stage canvas, .stage img { display:block; max-width: 100%; height:auto; }
+
+    /* ensure canvas is clickable + above background */
+    #imgCanvas { position: relative; z-index: 1; cursor: crosshair; }
+
+    .overlay {
+      position:absolute; inset:0;
+      z-index: 2;
+      pointer-events: none; /* labels won't block canvas clicks */
+    }
+
+    .dot {
+      position:absolute;
+      transform: translate(-50%,-50%);
+      border-radius: 999px;
+      background: rgba(0,0,0,.70);
+      outline: 2px solid rgba(255,255,255,.9);
+      pointer-events: auto; /* allow drag/select */
+      cursor: grab;
+      user-select:none;
+    }
+    .dot:active { cursor: grabbing; }
+    .label {
+      position:absolute;
+      transform: translate(10px,-50%);
+      font-size: 12px;
+      font-weight: 650;
+      background: rgba(255,255,255,.92);
+      border: 1px solid rgba(0,0,0,.08);
+      padding: 2px 6px;
+      border-radius: 10px;
+      pointer-events:none;
+      white-space:nowrap;
+    }
+    .dot.selected {
+      background: rgba(17,17,17,.92);
+      outline-color: rgba(0, 170, 255, .95);
+      outline-width: 3px;
+    }
+
+    textarea {
+      width:100%;
+      min-height: 220px;
+      font: 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: #fff;
+      box-sizing:border-box;
+    }
+    .kpi { display:flex; gap:10px; flex-wrap:wrap; }
+    .kpi .box { border:1px solid var(--border); border-radius: 12px; padding: 8px 10px; background:white; }
+    .kpi .box .v { font-weight: 750; font-size: 14px;}
+    .kpi .box .l { font-size: 12px; color: var(--muted); }
+
+    .two-col { display:grid; grid-template-columns: 1fr; gap:10px; }
+    .hidden-field {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      background: #fff;
+      font: 12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      word-break: break-all;
+    }
+
+    /* ---- Safari hard reset for form controls (keep at end of CSS) ---- */
+    button,
+    input,
+    select,
+    textarea {
+      -webkit-appearance: none;
+      appearance: none;
+      -webkit-tap-highlight-color: transparent;
+      font: inherit;
+      color: inherit;
+      background-color: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: none;
+      line-height: 1.2;
+    }
+    button { background-color: #fff; }
+    button.primary { background-color: #111 !important; border-color:#111 !important; color:#fff !important; }
+    button.danger { background-color: #b00020 !important; border-color:#b00020 !important; color:#fff !important; }
+    select {
+      padding-right: 32px;
+      background-image:
+        linear-gradient(45deg, transparent 50%, #666 50%),
+        linear-gradient(135deg, #666 50%, transparent 50%);
+      background-position:
+        calc(100% - 18px) calc(50% - 2px),
+        calc(100% - 12px) calc(50% - 2px);
+      background-size: 6px 6px, 6px 6px;
+      background-repeat: no-repeat;
+    }
+    html { -webkit-text-size-adjust: 100%; color-scheme: light; }
+    body { background-color: #fff; }
+    .card .hd { background-color: var(--bg) !important; }
+  </style>
+</head>
+
+<body>
+<header>
+  <h1>Seat Map Builder + Seat Selector (Working Mockup)</h1>
+  <span class="pill">Upload PNG → auto-detect → adjust/label/class → select seat → hidden fields set</span>
+</header>
+
+<main>
+  <!-- LEFT: Stage + Modes -->
+  <section class="card">
+    <div class="hd">
+      <div>Stage</div>
+      <div class="row">
+        <button id="modeBuilder" class="primary">Builder Mode</button>
+        <button id="modeSelector">Selector Mode</button>
+      </div>
+    </div>
+
+    <div class="bd">
+      <div class="row" style="margin-bottom:10px;">
+        <input id="file" type="file" accept="image/png,image/jpeg,image/webp" />
+        <button id="loadSample">Load sample (generated)</button>
+      </div>
+
+      <div class="stage-wrap">
+        <div class="stage" id="stage">
+          <canvas id="imgCanvas"></canvas>
+          <div class="overlay" id="overlay"></div>
+        </div>
+
+        <div style="min-width:280px; flex: 1 1 320px;">
+          <div class="card" style="border-radius:12px;">
+            <div class="hd">Builder Controls</div>
+            <div class="bd" id="builderControls">
+              <div class="split">
+                <div>
+                  <label class="hint">Default class for new seats</label><br/>
+                  <select id="defaultClass" class="grow">
+                    <option value="GA">GA</option>
+                    <option value="VIP">VIP</option>
+                    <option value="ADA">ADA</option>
+                    <option value="BALCONY">BALCONY</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="hint">Dot radius (px)</label><br/>
+                  <input id="radiusPx" type="number" min="3" value="12" style="width:120px;">
+                </div>
+              </div>
+
+              <div class="split" style="margin-top:10px;">
+                <div>
+                  <label class="hint">Auto-detect sensitivity (0–255)</label><br/>
+                  <input id="threshold" type="number" min="0" max="255" value="120" style="width:120px;">
+                </div>
+                <div>
+                  <label class="hint">Min blob size (px²)</label><br/>
+                  <input id="minArea" type="number" min="1" value="40" style="width:120px;">
+                </div>
+              </div>
+
+              <div class="row" style="margin-top:10px;">
+                <button id="autoDetect">Auto-detect seats</button>
+                <button id="undo">Undo</button>
+                <button id="clear" class="danger">Clear</button>
+              </div>
+
+              <div class="hint" style="margin-top:10px;">
+                Builder Mode:
+                <ul style="margin:6px 0 0 18px; padding:0;">
+                  <li>Click anywhere on the image to add a seat (prompts for ID).</li>
+                  <li>Click a dot to edit Seat ID + Class.</li>
+                  <li>Drag dots to reposition.</li>
+                  <li>Right-click a dot to delete.</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" style="border-radius:12px; margin-top:12px;">
+            <div class="hd">Selector Controls</div>
+            <div class="bd" id="selectorControls" style="display:none;">
+              <div class="hint">
+                Selector Mode:
+                <ul style="margin:6px 0 0 18px; padding:0;">
+                  <li>Click a seat to “select”.</li>
+                  <li>Hidden fields update: <code>selected_seat</code> and <code>selected_class</code>.</li>
+                </ul>
+              </div>
+
+              <div class="kpi" style="margin-top:10px;">
+                <div class="box">
+                  <div class="v" id="selSeat">—</div>
+                  <div class="l">selected_seat</div>
+                </div>
+                <div class="box">
+                  <div class="v" id="selClass">—</div>
+                  <div class="l">selected_class</div>
+                </div>
+              </div>
+
+              <div class="two-col" style="margin-top:10px;">
+                <div>
+                  <div class="hint">Hidden field: selected_seat</div>
+                  <div class="hidden-field" id="hiddenSeat">(empty)</div>
+                </div>
+                <div>
+                  <div class="hint">Hidden field: selected_class</div>
+                  <div class="hidden-field" id="hiddenClass">(empty)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- RIGHT: Editor + JSON -->
+  <aside class="card">
+    <div class="hd">
+      <div>Seat Editor + JSON</div>
+      <div class="kpi">
+        <div class="box">
+          <div class="v" id="countSeats">0</div>
+          <div class="l">seats</div>
+        </div>
+      </div>
+    </div>
+    <div class="bd">
+      <div class="card" style="border-radius:12px;">
+        <div class="hd">Selected Seat</div>
+        <div class="bd">
+          <div class="split">
+            <div>
+              <label class="hint">Seat ID/label</label><br/>
+              <input id="editId" type="text" placeholder="e.g., A12" class="grow" disabled>
+            </div>
+            <div>
+              <label class="hint">Class</label><br/>
+              <select id="editClass" disabled>
+                <option value="GA">GA</option>
+                <option value="VIP">VIP</option>
+                <option value="ADA">ADA</option>
+                <option value="BALCONY">BALCONY</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="split" style="margin-top:10px;">
+            <div>
+              <label class="hint">xPct</label><br/>
+              <input id="editX" type="number" step="0.001" disabled style="width:160px;">
+            </div>
+            <div>
+              <label class="hint">yPct</label><br/>
+              <input id="editY" type="number" step="0.001" disabled style="width:160px;">
+            </div>
+          </div>
+
+          <div class="split" style="margin-top:10px;">
+            <div>
+              <label class="hint">rPct</label><br/>
+              <input id="editR" type="number" step="0.001" disabled style="width:160px;">
+            </div>
+            <div style="display:flex; align-items:flex-end; gap:8px;">
+              <button id="applyEdit" class="primary" disabled>Apply</button>
+              <button id="deleteSeat" class="danger" disabled>Delete</button>
+            </div>
+          </div>
+
+          <div class="hint" style="margin-top:10px;">
+            This editor corresponds to your “Seat map JSON” field in WordPress/Voxel.
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+          <div class="hint">Seat Map JSON (source of truth)</div>
+          <div class="row">
+            <button id="copyJson">Copy JSON</button>
+            <button id="importJson">Import JSON</button>
+          </div>
+        </div>
+        <textarea id="json"></textarea>
+        <div class="hint" style="margin-top:8px;">
+          Schema: <code>[{"id","class","xPct","yPct","rPct"}...]</code>
+        </div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+(() => {
+  // -------------------------
+  // State
+  // -------------------------
+  const state = {
+    mode: "builder", // builder | selector
+    img: { w: 0, h: 0 },
+    seats: [],
+    selectedIndex: -1,
+    drag: { active:false, idx:-1, offsetXPct:0, offsetYPct:0 }
+  };
+
+  // -------------------------
+  // Elements
+  // -------------------------
+  const file = document.getElementById('file');
+  const loadSample = document.getElementById('loadSample');
+  const imgCanvas = document.getElementById('imgCanvas');
+  const overlay = document.getElementById('overlay');
+
+  const modeBuilder = document.getElementById('modeBuilder');
+  const modeSelector = document.getElementById('modeSelector');
+  const builderControls = document.getElementById('builderControls');
+  const selectorControls = document.getElementById('selectorControls');
+
+  const defaultClass = document.getElementById('defaultClass');
+  const radiusPx = document.getElementById('radiusPx');
+  const threshold = document.getElementById('threshold');
+  const minArea = document.getElementById('minArea');
+
+  const autoDetect = document.getElementById('autoDetect');
+  const undo = document.getElementById('undo');
+  const clear = document.getElementById('clear');
+
+  const countSeats = document.getElementById('countSeats');
+
+  const editId = document.getElementById('editId');
+  const editClass = document.getElementById('editClass');
+  const editX = document.getElementById('editX');
+  const editY = document.getElementById('editY');
+  const editR = document.getElementById('editR');
+  const applyEdit = document.getElementById('applyEdit');
+  const deleteSeat = document.getElementById('deleteSeat');
+
+  const json = document.getElementById('json');
+  const copyJson = document.getElementById('copyJson');
+  const importJson = document.getElementById('importJson');
+
+  const selSeat = document.getElementById('selSeat');
+  const selClass = document.getElementById('selClass');
+  const hiddenSeat = document.getElementById('hiddenSeat');
+  const hiddenClass = document.getElementById('hiddenClass');
+
+  // -------------------------
+  // Helpers
+  // -------------------------
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+
+  function updateCounts(){
+    countSeats.textContent = String(state.seats.length);
+  }
+
+  function writeJSON(){
+    json.value = JSON.stringify(state.seats, null, 2);
+    updateCounts();
+  }
+
+  function readJSON(){
+    try{
+      const v = JSON.parse(json.value || '[]');
+      if (!Array.isArray(v)) throw new Error("JSON must be an array");
+      state.seats = v.map(s => ({
+        id: String(s.id ?? '').trim(),
+        class: String(s.class ?? 'GA').trim() || 'GA',
+        xPct: +(+s.xPct).toFixed(3),
+        yPct: +(+s.yPct).toFixed(3),
+        rPct: +(+s.rPct).toFixed(3),
+      })).filter(s => s.id);
+    } catch(e){
+      alert("Import failed: " + e.message);
+      return;
+    }
+    state.selectedIndex = -1;
+    render();
+  }
+
+  function nextSeatId(){
+    const used = new Set(state.seats.map(s => s.id));
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    for (const L of letters){
+      for (let i=1;i<1000;i++){
+        const id = L + i;
+        if(!used.has(id)) return id;
+      }
+    }
+    return "S" + (state.seats.length + 1);
+  }
+
+  function canvasToStageSize(w,h){
+    const maxW = Math.min(860, document.body.clientWidth - 60);
+    const scale = Math.min(1, maxW / w);
+    imgCanvas.width = w;
+    imgCanvas.height = h;
+    imgCanvas.style.width = (w * scale) + "px";
+    imgCanvas.style.height = (h * scale) + "px";
+    overlay.style.width = imgCanvas.style.width;
+    overlay.style.height = imgCanvas.style.height;
+  }
+
+  function getDisplayRect(){
+    const r = imgCanvas.getBoundingClientRect();
+    return { left:r.left, top:r.top, width:r.width, height:r.height };
+  }
+
+  function clientToPct(evt){
+    const r = getDisplayRect();
+    const x = evt.clientX - r.left;
+    const y = evt.clientY - r.top;
+    const xPct = clamp((x / r.width) * 100, 0, 100);
+    const yPct = clamp((y / r.height) * 100, 0, 100);
+    return { xPct:+xPct.toFixed(3), yPct:+yPct.toFixed(3), displayW:r.width, displayH:r.height };
+  }
+
+  function pxToRPct(px){
+    const r = getDisplayRect();
+    return +((px / r.width) * 100).toFixed(3);
+  }
+
+  function rPctToPx(rPct){
+    const r = getDisplayRect();
+    return (rPct/100) * r.width;
+  }
+
+  function setMode(mode){
+    state.mode = mode;
+    const isBuilder = mode === "builder";
+    modeBuilder.classList.toggle("primary", isBuilder);
+    modeSelector.classList.toggle("primary", !isBuilder);
+    builderControls.style.display = isBuilder ? "block" : "none";
+    selectorControls.style.display = isBuilder ? "none" : "block";
+    render();
+  }
+
+  function selectSeat(idx){
+    state.selectedIndex = idx;
+
+    const has = idx >= 0 && idx < state.seats.length;
+    [editId, editClass, editX, editY, editR, applyEdit, deleteSeat].forEach(el => el.disabled = !has);
+
+    if (!has){
+      editId.value = "";
+      editClass.value = "GA";
+      editX.value = "";
+      editY.value = "";
+      editR.value = "";
+      return;
+    }
+    const s = state.seats[idx];
+    editId.value = s.id;
+    editClass.value = s.class;
+    editX.value = s.xPct;
+    editY.value = s.yPct;
+    editR.value = s.rPct;
+  }
+
+  function setHiddenSelection(seat){
+    if (!seat){
+      selSeat.textContent = "—";
+      selClass.textContent = "—";
+      hiddenSeat.textContent = "(empty)";
+      hiddenClass.textContent = "(empty)";
+      return;
+    }
+    selSeat.textContent = seat.id;
+    selClass.textContent = seat.class;
+    hiddenSeat.textContent = seat.id;
+    hiddenClass.textContent = seat.class;
+  }
+
+  // -------------------------
+  // Render
+  // -------------------------
+  function render(){
+    overlay.innerHTML = "";
+    updateCounts();
+
+    state.seats.forEach((s, idx) => {
+      const dot = document.createElement('div');
+      dot.className = "dot" + (idx === state.selectedIndex ? " selected" : "");
+      dot.dataset.idx = String(idx);
+
+      const rPx = s.rPct ? rPctToPx(s.rPct) : (+radiusPx.value || 12);
+      const size = Math.max(6, rPx * 2);
+      dot.style.width = size + "px";
+      dot.style.height = size + "px";
+
+      dot.style.left = s.xPct + "%";
+      dot.style.top = s.yPct + "%";
+      dot.title = `${s.id} • ${s.class}`;
+
+      const label = document.createElement('div');
+      label.className = "label";
+      label.style.left = s.xPct + "%";
+      label.style.top = s.yPct + "%";
+      label.textContent = `${s.id} (${s.class})`;
+
+      // delete (builder)
+      dot.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (state.mode !== "builder") return;
+        const i = +dot.dataset.idx;
+        state.seats.splice(i, 1);
+        if (state.selectedIndex === i) state.selectedIndex = -1;
+        else if (state.selectedIndex > i) state.selectedIndex -= 1;
+        writeJSON();
+        selectSeat(state.selectedIndex);
+        render();
+      });
+
+      dot.addEventListener('mousedown', (e) => {
+        const i = +dot.dataset.idx;
+        selectSeat(i);
+        render();
+
+        if (state.mode === "selector"){
+          setHiddenSelection(state.seats[i]);
+          return;
+        }
+
+        // drag (builder)
+        state.drag.active = true;
+        state.drag.idx = i;
+        const pct = clientToPct(e);
+        state.drag.offsetXPct = pct.xPct - state.seats[i].xPct;
+        state.drag.offsetYPct = pct.yPct - state.seats[i].yPct;
+        e.preventDefault();
+      });
+
+      dot.addEventListener('click', () => {
+        const i = +dot.dataset.idx;
+        selectSeat(i);
+        render();
+        if (state.mode === "builder") editId.focus();
+      });
+
+      overlay.appendChild(dot);
+      overlay.appendChild(label);
+    });
+
+    writeJSON();
+
+    if (state.mode === "selector"){
+      const s = state.seats[state.selectedIndex];
+      setHiddenSelection(s || null);
+    } else {
+      setHiddenSelection(null);
+    }
+  }
+
+  // Drag handling
+  window.addEventListener('mousemove', (e) => {
+    if (!state.drag.active || state.mode !== "builder") return;
+    const idx = state.drag.idx;
+    if (idx < 0 || idx >= state.seats.length) return;
+
+    const pct = clientToPct(e);
+    const x = clamp(pct.xPct - state.drag.offsetXPct, 0, 100);
+    const y = clamp(pct.yPct - state.drag.offsetYPct, 0, 100);
+    state.seats[idx].xPct = +x.toFixed(3);
+    state.seats[idx].yPct = +y.toFixed(3);
+
+    if (state.selectedIndex === idx){
+      editX.value = state.seats[idx].xPct;
+      editY.value = state.seats[idx].yPct;
+    }
+    render();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!state.drag.active) return;
+    state.drag.active = false;
+    state.drag.idx = -1;
+  });
+
+  window.addEventListener('resize', () => render());
+
+  // -------------------------
+  // Load image
+  // -------------------------
+  async function loadImageFromBlob(blob){
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    await new Promise((res, rej) => {
+      img.onload = () => res();
+      img.onerror = () => rej(new Error("Image failed to load"));
+      img.src = url;
+    });
+
+    state.img.w = img.naturalWidth;
+    state.img.h = img.naturalHeight;
+
+    canvasToStageSize(state.img.w, state.img.h);
+
+    const ctx = imgCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.clearRect(0,0,imgCanvas.width,imgCanvas.height);
+    ctx.drawImage(img, 0, 0);
+
+    URL.revokeObjectURL(url);
+    render();
+  }
+
+  file.addEventListener('change', async () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    state.seats = [];
+    state.selectedIndex = -1;
+    selectSeat(-1);
+    await loadImageFromBlob(f);
+  });
+
+  // Generated sample image with dots
+  loadSample.addEventListener('click', async () => {
+    const w = 1100, h = 700;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0,0,w,h);
+
+    // header band
+    ctx.fillStyle = "#f3f3f3";
+    ctx.fillRect(0,0,w,110);
+    ctx.fillStyle = "#111";
+    ctx.font = "bold 40px system-ui";
+    ctx.fillText("SAMPLE SEAT MAP", 40, 70);
+    ctx.fillStyle = "#666";
+    ctx.font = "20px system-ui";
+    ctx.fillText("Click anywhere to add seats. Dots are auto-detected too.", 40, 105);
+
+    const cols = 18, rows = 8;
+    const padding = 80;
+    const gapX = (w - padding*2) / (cols-1);
+    const gapY = (h - padding*2) / (rows-1);
+
+    ctx.fillStyle = "#111";
+    for (let r=0;r<rows;r++){
+      for (let col=0;col<cols;col++){
+        const jitterX = (Math.random()-0.5)*6;
+        const jitterY = (Math.random()-0.5)*6;
+        const x = padding + col*gapX + jitterX;
+        const y = padding + r*gapY + jitterY;
+        const rad = 10 + (Math.random()*2);
+        ctx.beginPath();
+        ctx.arc(x,y,rad,0,Math.PI*2);
+        ctx.fill();
+      }
+    }
+
+    const blob = await new Promise(res => c.toBlob(res, "image/png"));
+    state.seats = [];
+    state.selectedIndex = -1;
+    selectSeat(-1);
+    await loadImageFromBlob(blob);
+  });
+
+  // -------------------------
+  // Image click ALWAYS adds a seat in Builder mode
+  // -------------------------
+  imgCanvas.addEventListener('click', (e) => {
+    if (state.mode !== "builder") return;
+    if (!state.img.w || !state.img.h) return;
+    if (state.drag.active) return;
+
+    const { xPct, yPct, displayW } = clientToPct(e);
+    const id = prompt("Seat ID/label:", nextSeatId());
+    if (!id) return;
+
+    const rPx = Math.max(3, parseFloat(radiusPx.value || '12'));
+    const rPct = +((rPx / displayW) * 100).toFixed(3);
+
+    state.seats.push({
+      id: id.trim(),
+      class: defaultClass.value,
+      xPct, yPct, rPct
+    });
+
+    selectSeat(state.seats.length - 1);
+    render();
+  });
+
+  // -------------------------
+  // Builder controls
+  // -------------------------
+  modeBuilder.addEventListener('click', () => setMode("builder"));
+  modeSelector.addEventListener('click', () => setMode("selector"));
+
+  undo.addEventListener('click', () => {
+    state.seats.pop();
+    if (state.selectedIndex >= state.seats.length) state.selectedIndex = -1;
+    selectSeat(state.selectedIndex);
+    render();
+  });
+
+  clear.addEventListener('click', () => {
+    if (!confirm("Clear all seats?")) return;
+    state.seats = [];
+    state.selectedIndex = -1;
+    selectSeat(-1);
+    render();
+  });
+
+  applyEdit.addEventListener('click', () => {
+    const idx = state.selectedIndex;
+    if (idx < 0) return;
+    const s = state.seats[idx];
+
+    const id = (editId.value || "").trim();
+    if (!id) return alert("Seat ID is required.");
+
+    s.id = id;
+    s.class = editClass.value;
+    s.xPct = clamp(parseFloat(editX.value), 0, 100);
+    s.yPct = clamp(parseFloat(editY.value), 0, 100);
+    s.rPct = Math.max(0.001, parseFloat(editR.value) || pxToRPct(+radiusPx.value || 12));
+
+    const dup = state.seats.findIndex((x,i) => i!==idx && x.id === s.id);
+    if (dup !== -1){
+      alert("Warning: Duplicate Seat ID (allowing in mockup; block in production).");
+    }
+
+    writeJSON();
+    render();
+  });
+
+  deleteSeat.addEventListener('click', () => {
+    const idx = state.selectedIndex;
+    if (idx < 0) return;
+    state.seats.splice(idx, 1);
+    state.selectedIndex = -1;
+    selectSeat(-1);
+    render();
+  });
+
+  radiusPx.addEventListener('change', () => {
+    const idx = state.selectedIndex;
+    if (idx < 0) return;
+    editR.value = pxToRPct(Math.max(3, +radiusPx.value || 12));
+  });
+
+  // -------------------------
+  // Auto-detect: simple blob detection (dark dots)
+  // -------------------------
+  autoDetect.addEventListener('click', () => {
+    if (!state.img.w || !state.img.h) return alert("Upload or load an image first.");
+
+    const ctx = imgCanvas.getContext('2d', { willReadFrequently: true });
+    const imgData = ctx.getImageData(0,0,state.img.w,state.img.h);
+    const data = imgData.data;
+
+    const T = clamp(parseInt(threshold.value || "120", 10), 0, 255);
+    const minA = Math.max(1, parseInt(minArea.value || "40", 10));
+
+    const W = state.img.w, H = state.img.h;
+    const bin = new Uint8Array(W*H);
+    for (let i=0, p=0; i<data.length; i+=4, p++){
+      const r = data[i], g = data[i+1], b = data[i+2];
+      const y = (0.2126*r + 0.7152*g + 0.0722*b) | 0;
+      bin[p] = (y < T) ? 1 : 0;
+    }
+
+    const visited = new Uint8Array(W*H);
+    const blobs = [];
+    const neighbors = [
+      [-1,-1],[0,-1],[1,-1],
+      [-1,0],        [1,0],
+      [-1,1],[0,1],[1,1]
+    ];
+    const idx = (x,y) => y*W + x;
+
+    for (let y=0;y<H;y++){
+      for (let x=0;x<W;x++){
+        const p = idx(x,y);
+        if (!bin[p] || visited[p]) continue;
+
+        let qx = [x], qy = [y];
+        visited[p] = 1;
+
+        let area = 0, sumX = 0, sumY = 0;
+        let minX = x, maxX = x, minY = y, maxY = y;
+
+        for (let qi=0; qi<qx.length; qi++){
+          const cx = qx[qi], cy = qy[qi];
+          area++;
+          sumX += cx; sumY += cy;
+          if (cx<minX) minX=cx; if (cx>maxX) maxX=cx;
+          if (cy<minY) minY=cy; if (cy>maxY) maxY=cy;
+
+          for (const [dx,dy] of neighbors){
+            const nx = cx + dx, ny = cy + dy;
+            if (nx<0||ny<0||nx>=W||ny>=H) continue;
+            const np = idx(nx,ny);
+            if (!bin[np] || visited[np]) continue;
+            visited[np] = 1;
+            qx.push(nx); qy.push(ny);
+          }
+        }
+
+        if (area < minA) continue;
+
+        const cx = sumX / area;
+        const cy = sumY / area;
+        const bw = (maxX - minX + 1);
+        const bh = (maxY - minY + 1);
+        const r = Math.max(bw, bh) / 2;
+        blobs.push({ cx, cy, r, area });
+      }
+    }
+
+    if (!blobs.length){
+      alert("No blobs detected. Try increasing threshold or lowering min blob size.");
+      return;
+    }
+
+    blobs.sort((a,b) => b.area - a.area);
+    const picked = [];
+    const minDistPx = 8;
+    for (const b of blobs){
+      let ok = true;
+      for (const p of picked){
+        if (Math.hypot(b.cx - p.cx, b.cy - p.cy) < minDistPx){ ok = false; break; }
+      }
+      if (ok) picked.push(b);
+    }
+
+    const displayW = getDisplayRect().width;
+    const scale = displayW / W;
+    const defaultRPx = Math.max(3, +radiusPx.value || 12);
+
+    state.seats = picked.map((b) => {
+      const xPct = clamp((b.cx / W) * 100, 0, 100);
+      const yPct = clamp((b.cy / H) * 100, 0, 100);
+      const estRPx = clamp((b.r * scale), 4, 40);
+      const finalRPx = 0.6*defaultRPx + 0.4*estRPx;
+      const rPct = +((finalRPx / displayW) * 100).toFixed(3);
+
+      return {
+        id: nextSeatId(),
+        class: defaultClass.value,
+        xPct: +xPct.toFixed(3),
+        yPct: +yPct.toFixed(3),
+        rPct
+      };
+    });
+
+    state.selectedIndex = state.seats.length ? 0 : -1;
+    selectSeat(state.selectedIndex);
+    render();
+  });
+
+  // -------------------------
+  // JSON controls
+  // -------------------------
+  copyJson.addEventListener('click', async () => {
+    try{
+      await navigator.clipboard.writeText(json.value || '[]');
+      copyJson.textContent = "Copied!";
+      setTimeout(()=> copyJson.textContent="Copy JSON", 900);
+    } catch {
+      alert("Copy failed. Select and copy manually.");
+    }
+  });
+
+  importJson.addEventListener('click', () => {
+    if (!confirm("Replace current seats with JSON textarea content?")) return;
+    readJSON();
+    selectSeat(state.seats.length ? 0 : -1);
+    render();
+  });
+
+  json.addEventListener('blur', () => {
+    try{
+      const v = JSON.parse(json.value || '[]');
+      if (Array.isArray(v)) {
+        state.seats = v;
+        render();
+      }
+    } catch {}
+  });
+
+  // -------------------------
+  // Init
+  // -------------------------
+  setMode("builder");
+  setHiddenSelection(null);
+  loadSample.click();
+})();
+</script>
+</body>
+</html>
